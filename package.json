@@ -1,0 +1,25 @@
+{
+  "name": "mid-mapping",
+  "version": "1.0.0",
+  "description": "Browser automation and web scraping project using Playwright",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/main.js",
+    "dev": "node --watch src/main.js",
+    "vpay": "node src/main.js",
+    "vpay:show": "node src/main.js --show"
+  },
+  "keywords": [
+    "playwright",
+    "web-scraping",
+    "browser-automation"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.5.0",
+    "playwright": "^1.53.1"
+  }
+}
