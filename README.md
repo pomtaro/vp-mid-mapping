@@ -7,6 +7,8 @@ VPayの店舗管理データを取得・処理するためのPlaywrightベース
 - VPayへの自動ログイン（reCAPTCHA対応）
 - 店舗一覧ページへのアクセス
 - 表示件数の自動設定（500件）
+- 店舗テーブルからのリンク情報抽出
+- 抽出データのJSON形式での保存
 - スクリーンショット保存機能
 
 ## セットアップ
@@ -69,6 +71,9 @@ node src/examples/form-submission.js
 
 # VPayログインの例
 node src/examples/vpay-login-example.js
+
+# 店舗情報抽出の例
+node src/examples/vpay-extract-stores.js
 ```
 
 ## プロジェクト構成
@@ -82,6 +87,7 @@ mid-mapping/
 │   ├── vpay/                # VPay関連機能
 │   │   ├── login.js         # ログイン機能
 │   │   ├── store-list.js    # 店舗一覧アクセス機能
+│   │   ├── store-table-extractor.js  # テーブル情報抽出機能
 │   │   └── README.md        # VPay機能の説明
 │   └── examples/            # 使用例
 ├── config/

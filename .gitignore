@@ -34,3 +34,7 @@ playwright/.cache/
 # Screenshots and downloads
 screenshots/
 downloads/
+
+# Output files
+output/
+*.json

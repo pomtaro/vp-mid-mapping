@@ -1,5 +1,6 @@
 import { loginToVPay } from './vpay/login.js';
 import { accessStoreList } from './vpay/store-list.js';
+import { extractStoreTable } from './vpay/store-table-extractor.js';
 import { delay } from '../utils/helpers.js';
 import dotenv from 'dotenv';
 
@@ -42,13 +43,41 @@ async function main() {
     
     console.log('✅ 店舗一覧ページアクセス完了\n');
     
-    // ここに追加の処理を実装
-    console.log('\n追加の処理を実行できます...');
-    console.log('例: データの抽出、CSVエクスポート、etc.');
+    // ステップ3: 店舗テーブル情報を抽出
+    console.log('ステップ3: 店舗テーブル情報を抽出');
+    const extractResult = await extractStoreTable(scraper);
     
-    // デモ用：10秒間待機
-    console.log('\n10秒後に終了します...');
-    await delay(10000);
+    if (!extractResult.success) {
+      console.error('\n店舗情報の抽出に失敗しました');
+    } else {
+      console.log(`✅ ${extractResult.stores.length}件の店舗情報を抽出しました\n`);
+      
+      // 抽出したデータをファイルに保存
+      if (extractResult.stores.length > 0) {
+        const fs = await import('fs/promises');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('T')[0];
+        const outputFile = `./output/stores-${timestamp}.json`;
+        
+        try {
+          // outputディレクトリを作成
+          await fs.mkdir('./output', { recursive: true });
+          
+          // JSONファイルに保存
+          await fs.writeFile(
+            outputFile,
+            JSON.stringify(extractResult.stores, null, 2),
+            'utf-8'
+          );
+          console.log(`店舗情報をファイルに保存しました: ${outputFile}`);
+        } catch (error) {
+          console.error('ファイル保存エラー:', error.message);
+        }
+      }
+    }
+    
+    // デモ用：5秒間待機
+    console.log('\n5秒後に終了します...');
+    await delay(5000);
     
     // ブラウザを閉じる
     if (scraper) {
