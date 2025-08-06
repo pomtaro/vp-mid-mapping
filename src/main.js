@@ -3,6 +3,7 @@ import { accessStoreList } from './vpay/store-list.js';
 import { extractStoreTable } from './vpay/store-table-extractor.js';
 import { extractAllStores } from './vpay/store-table-extractor-all-pages.js';
 import { collectAllPaymentInfo } from './vpay/collect-all-payment-info.js';
+import { collectAllPaymentInfoTabs } from './vpay/collect-all-payment-info-tabs.js';
 import { delay } from '../utils/helpers.js';
 import dotenv from 'dotenv';
 import fs from 'fs/promises';
@@ -125,13 +126,30 @@ async function main(options = {}) {
       console.log('\nステップ4: 決済情報を収集');
       console.log(`店舗リストファイル: ${storesFilePath}`);
       
-      const paymentResult = await collectAllPaymentInfo(scraper, storesFilePath, {
-        batchSize: 10,
-        delayBetweenStores: 2000,
-        saveProgress: true,
-        progressInterval: 50,
-        resumeIndex: options.resumeIndex || 0
-      });
+      let paymentResult;
+      
+      if (options.parallel) {
+        // タブ並列処理版を使用（同一ブラウザセッション内）
+        console.log(`タブ並列処理モード: ${options.parallelCount || 3} タブで処理`);
+        console.log('（同一ブラウザセッション内で実行 - 再ログイン不要）');
+        paymentResult = await collectAllPaymentInfoTabs(scraper, storesFilePath, {
+          parallelCount: options.parallelCount || 3,
+          delayBetweenBatch: 3000,
+          saveProgress: true,
+          progressInterval: 50,
+          resumeIndex: options.resumeIndex || 0
+        });
+      } else {
+        // 通常の逐次処理版を使用
+        console.log('逐次処理モード');
+        paymentResult = await collectAllPaymentInfo(scraper, storesFilePath, {
+          batchSize: 10,
+          delayBetweenStores: options.fastMode ? 500 : 2000,
+          saveProgress: true,
+          progressInterval: 50,
+          resumeIndex: options.resumeIndex || 0
+        });
+      }
       
       if (paymentResult.success) {
         console.log(`\n✅ 決済情報の収集が完了しました`);
@@ -177,7 +195,10 @@ function parseArguments() {
     allPages: false,
     paymentInfo: false,
     inputFile: null,
-    resumeIndex: 0
+    resumeIndex: 0,
+    parallel: false,
+    parallelCount: 3,
+    fastMode: false
   };
   
   for (let i = 0; i < args.length; i++) {
@@ -217,6 +238,23 @@ function parseArguments() {
           }
         }
         break;
+      case '--parallel':
+        options.parallel = true;
+        break;
+      case '--parallel-count':
+      case '-pc':
+        if (i + 1 < args.length) {
+          const count = parseInt(args[++i], 10);
+          if (!isNaN(count) && count > 0 && count <= 10) {
+            options.parallelCount = count;
+            options.parallel = true; // 自動的に並列モードを有効化
+          }
+        }
+        break;
+      case '--fast':
+      case '-f':
+        options.fastMode = true;
+        break;
     }
   }
   
@@ -231,7 +269,7 @@ VPay店舗管理システム
 使用方法:
   node src/main.js [オプション]
 
-オプション:
+基本オプション:
   -h, --help          このヘルプメッセージを表示
   -s, --show          ブラウザを表示して実行（デバッグ用）
   --headless          ヘッドレスモードで実行（デフォルト）
@@ -239,6 +277,11 @@ VPay店舗管理システム
   -p, --payment-info  店舗情報取得後、決済情報も収集
   -i, --input-file <file>     既存の店舗JSONファイルから決済情報を収集
   -r, --resume-index <rowIndex>  指定したrowIndexから処理を再開
+
+高速化オプション:
+  --parallel          決済情報をタブ並列処理で収集（3タブ、再ログイン不要）
+  -pc, --parallel-count <n>   並列タブ数を指定（1-10、デフォルト: 3）
+  -f, --fast          高速モード（待機時間を短縮）
 
 環境変数:
   VPAY_LOGIN_ID       VPayログインID（必須）
@@ -255,8 +298,11 @@ VPay店舗管理システム
   # 全ページから抽出して決済情報も収集
   node src/main.js --all-pages --payment-info
 
-  # 既存のJSONファイルから決済情報を収集
-  node src/main.js --input-file output/stores-2025-07-04.json --payment-info
+  # 決済情報をタブ並列処理で高速収集（5タブ、再ログイン不要）
+  node src/main.js --input-file output/stores-2025-07-04.json --payment-info --parallel-count 5
+
+  # 高速モードで逐次処理
+  node src/main.js --input-file output/stores-2025-07-04.json --payment-info --fast
 
   # rowIndex 100の店舗から処理を再開
   node src/main.js --input-file output/stores-2025-07-04.json --payment-info --resume-index 100
