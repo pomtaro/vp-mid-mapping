@@ -107,9 +107,13 @@ export async function collectAllPaymentInfoTabs(scraper, storesFilePath, options
     console.log(`${parallelCount} 個のタブを準備しました（同一セッション内）`);
     
     // バッチ処理
-    for (let i = startIndex; i < stores.length; i += parallelCount) {
+    const maxBatches = options.batchLimit || Math.ceil((stores.length - startIndex) / parallelCount);
+    let processedBatches = 0;
+    
+    for (let i = startIndex; i < stores.length && processedBatches < maxBatches; i += parallelCount) {
       const batchStores = stores.slice(i, Math.min(i + parallelCount, stores.length));
       const batchNumber = Math.floor((i - startIndex) / parallelCount) + 1;
+      processedBatches++;
       
       console.log(`\n=== バッチ ${batchNumber} 処理中 (${i + 1}-${Math.min(i + parallelCount, stores.length)}/${stores.length}) ===`);
       
@@ -205,8 +209,14 @@ export async function collectAllPaymentInfoTabs(scraper, storesFilePath, options
         console.log(`================\n`);
       }
       
+      // バッチ制限に達した場合はメッセージを表示
+      if (options.batchLimit && processedBatches >= options.batchLimit) {
+        console.log(`\n指定されたバッチ数制限（${options.batchLimit}バッチ）に達しました`);
+        break;
+      }
+      
       // 次のバッチまで待機
-      if (i + parallelCount < stores.length) {
+      if (i + parallelCount < stores.length && processedBatches < maxBatches) {
         console.log(`次のバッチまで ${delayBetweenBatch / 1000} 秒待機...`);
         await delay(delayBetweenBatch);
       }

@@ -4,6 +4,7 @@ import { extractStoreTable } from './vpay/store-table-extractor.js';
 import { extractAllStores } from './vpay/store-table-extractor-all-pages.js';
 import { collectAllPaymentInfo } from './vpay/collect-all-payment-info.js';
 import { collectAllPaymentInfoTabs } from './vpay/collect-all-payment-info-tabs.js';
+import JsonToCsvConverter from './vpay/json-to-csv-converter.js';
 import { delay } from '../utils/helpers.js';
 import dotenv from 'dotenv';
 import fs from 'fs/promises';
@@ -132,28 +133,49 @@ async function main(options = {}) {
         // タブ並列処理版を使用（同一ブラウザセッション内）
         console.log(`タブ並列処理モード: ${options.parallelCount || 3} タブで処理`);
         console.log('（同一ブラウザセッション内で実行 - 再ログイン不要）');
+        if (options.batchLimit) {
+          console.log(`バッチ数制限: ${options.batchLimit}バッチのみ処理`);
+        }
         paymentResult = await collectAllPaymentInfoTabs(scraper, storesFilePath, {
           parallelCount: options.parallelCount || 3,
           delayBetweenBatch: 3000,
           saveProgress: true,
           progressInterval: 50,
-          resumeIndex: options.resumeIndex || 0
+          resumeIndex: options.resumeIndex || 0,
+          batchLimit: options.batchLimit
         });
       } else {
         // 通常の逐次処理版を使用
         console.log('逐次処理モード');
+        if (options.batchLimit) {
+          console.log(`バッチ数制限: ${options.batchLimit}バッチのみ処理`);
+        }
         paymentResult = await collectAllPaymentInfo(scraper, storesFilePath, {
           batchSize: 10,
           delayBetweenStores: options.fastMode ? 500 : 2000,
           saveProgress: true,
           progressInterval: 50,
-          resumeIndex: options.resumeIndex || 0
+          resumeIndex: options.resumeIndex || 0,
+          batchLimit: options.batchLimit
         });
       }
       
       if (paymentResult.success) {
         console.log(`\n✅ 決済情報の収集が完了しました`);
         console.log(`保存先: ${paymentResult.filePath}`);
+        
+        // CSV変換オプションが有効な場合
+        if (options.convertCsv) {
+          console.log('\n\nステップ5: CSVファイルに変換');
+          const converter = new JsonToCsvConverter();
+          try {
+            const csvPath = await converter.convert(paymentResult.filePath);
+            console.log(`✅ CSV変換が完了しました`);
+            console.log(`CSV保存先: ${csvPath}`);
+          } catch (error) {
+            console.error('CSV変換エラー:', error.message);
+          }
+        }
       } else {
         console.error('\n決済情報の収集中にエラーが発生しました');
       }
@@ -198,7 +220,9 @@ function parseArguments() {
     resumeIndex: 0,
     parallel: false,
     parallelCount: 3,
-    fastMode: false
+    fastMode: false,
+    batchLimit: null,
+    convertCsv: false
   };
   
   for (let i = 0; i < args.length; i++) {
@@ -255,6 +279,19 @@ function parseArguments() {
       case '-f':
         options.fastMode = true;
         break;
+      case '--batch-limit':
+      case '-b':
+        if (i + 1 < args.length) {
+          const limit = parseInt(args[++i], 10);
+          if (!isNaN(limit) && limit > 0) {
+            options.batchLimit = limit;
+          }
+        }
+        break;
+      case '--convert-csv':
+      case '-c':
+        options.convertCsv = true;
+        break;
     }
   }
   
@@ -282,6 +319,8 @@ VPay店舗管理システム
   --parallel          決済情報をタブ並列処理で収集（3タブ、再ログイン不要）
   -pc, --parallel-count <n>   並列タブ数を指定（1-10、デフォルト: 3）
   -f, --fast          高速モード（待機時間を短縮）
+  -b, --batch-limit <n>       処理するバッチ数を制限（テスト用）
+  -c, --convert-csv   決済情報収集後、自動的にCSVファイルに変換
 
 環境変数:
   VPAY_LOGIN_ID       VPayログインID（必須）
@@ -306,6 +345,9 @@ VPay店舗管理システム
 
   # rowIndex 100の店舗から処理を再開
   node src/main.js --input-file output/stores-2025-07-04.json --payment-info --resume-index 100
+
+  # 2バッチのみ処理してCSVに変換（テスト用）
+  node src/main.js --input-file output/stores-2025-07-04.json --payment-info --parallel --batch-limit 2 --convert-csv
 `);
 }
 
