@@ -30,6 +30,6 @@ export function getBrowserConfig() {
     defaultTimeout: parseInt(process.env.DEFAULT_TIMEOUT || '30000'),
     navigationTimeout: parseInt(process.env.NAVIGATION_TIMEOUT || '60000'),
     userAgent: process.env.USER_AGENT || undefined,
-    viewport: { width: 1920, height: 1080 }
+    viewport: { width: 1366, height: 768 }
   };
 }
