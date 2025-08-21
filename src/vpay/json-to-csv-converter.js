@@ -9,6 +9,7 @@ class JsonToCsvConverter {
   constructor() {
     this.projectRoot = path.resolve(__dirname, '../../');
     this.outputDir = path.join(this.projectRoot, 'output');
+    this.midCurrencyLookup = null;
   }
 
   /**
@@ -31,52 +32,123 @@ class JsonToCsvConverter {
   }
 
   /**
+   * MID通貨マッピングファイルを読み込む
+   * @returns {Object|null} MIDと通貨のlookupオブジェクト
+   */
+  async loadMidCurrencyMapping() {
+    try {
+      // outputディレクトリから最新のmid-currency-mappingファイルを検索
+      const files = await fs.readdir(this.outputDir);
+      const mappingFiles = files.filter(file => 
+        file.startsWith('mid-currency-mapping-') && file.endsWith('.json')
+      );
+      
+      if (mappingFiles.length === 0) {
+        console.warn('MID通貨マッピングファイルが見つかりません。currencyは空文字になります。');
+        return null;
+      }
+      
+      // 最新のファイルを選択（ファイル名でソート）
+      const latestFile = mappingFiles.sort().pop();
+      const filePath = path.join(this.outputDir, latestFile);
+      
+      console.log(`MID通貨マッピングを読み込み中: ${latestFile}`);
+      const mappingData = await this.readJsonFile(filePath);
+      
+      if (mappingData.lookup) {
+        this.midCurrencyLookup = mappingData.lookup;
+        console.log(`✅ ${Object.keys(mappingData.lookup).length}件のMID通貨マッピングを読み込みました`);
+        return mappingData.lookup;
+      } else {
+        console.warn('MID通貨マッピングファイルにlookupオブジェクトが見つかりません');
+        return null;
+      }
+      
+    } catch (error) {
+      console.error(`MID通貨マッピングの読み込みエラー: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * MIDテキストから数字部分を抽出
+   * @param {string} midText - MIDテキスト（例: "mid(814): WP-EPISALON-VM"）
+   * @returns {string|null} MID数字部分
+   */
+  extractMidNumber(midText) {
+    if (!midText || typeof midText !== 'string') {
+      return null;
+    }
+    
+    const match = midText.match(/mid\((\d+)\)/);
+    return match ? match[1] : null;
+  }
+
+  /**
+   * MIDのキー名からブランドを判定
+   * @param {string} key - MIDのキー名（例: "visa_mid_0"）
+   * @returns {string} ブランド名
+   */
+  getBrand(key) {
+    if (!key || typeof key !== 'string') {
+      return 'UNKNOWN';
+    }
+    
+    const keyLower = key.toLowerCase();
+    if (keyLower.includes('visa')) return 'VISA';
+    if (keyLower.includes('master')) return 'MASTER';
+    if (keyLower.includes('jcb')) return 'JCB';
+    return 'UNKNOWN';
+  }
+
+  /**
+   * MID数字から通貨を取得
+   * @param {string} midNumber - MID数字
+   * @returns {string} 通貨コード
+   */
+  getCurrency(midNumber) {
+    if (!this.midCurrencyLookup || !midNumber) {
+      return '';
+    }
+    
+    return this.midCurrencyLookup[midNumber] || '';
+  }
+
+  /**
    * 店舗データからMID情報を抽出してCSV行に変換
    * @param {Object} store - 店舗データ
    * @returns {Array} CSV行の配列
    */
   extractMidsFromStore(store) {
     const rows = [];
-    const { store_name, store_status } = store;
+    const { store_id, store_name, store_status } = store;
 
-    // VISA MIDsを処理
-    if (store.visa_mids && typeof store.visa_mids === 'object') {
-      Object.values(store.visa_mids).forEach(mid => {
-        if (mid) {
-          rows.push({
-            mid,
-            store_name,
-            store_status
-          });
-        }
-      });
-    }
+    // 各ブランドのMIDsを処理する共通関数
+    const processMids = (midsObj, brandPrefix) => {
+      if (midsObj && typeof midsObj === 'object') {
+        Object.entries(midsObj).forEach(([key, midText]) => {
+          if (midText) {
+            const brand = this.getBrand(key);
+            const midNumber = this.extractMidNumber(midText);
+            const currency = this.getCurrency(midNumber);
+            
+            rows.push({
+              mid: midText,
+              store_id: store_id || '',
+              store_name: store_name || '',
+              store_status: store_status || '',
+              brand: brand,
+              currency: currency
+            });
+          }
+        });
+      }
+    };
 
-    // Master MIDsを処理
-    if (store.master_mids && typeof store.master_mids === 'object') {
-      Object.values(store.master_mids).forEach(mid => {
-        if (mid) {
-          rows.push({
-            mid,
-            store_name,
-            store_status
-          });
-        }
-      });
-    }
-
-    // JCB MIDsを処理
-    if (store.jcb_mids && typeof store.jcb_mids === 'object') {
-      Object.values(store.jcb_mids).forEach(mid => {
-        if (mid) {
-          rows.push({
-            mid,
-            store_name,
-            store_status
-          });
-        }
-      });
-    }
+    // 各ブランドのMIDsを処理
+    processMids(store.visa_mids, 'visa');
+    processMids(store.master_mids, 'master');
+    processMids(store.jcb_mids, 'jcb');
 
     return rows;
   }
@@ -88,11 +160,11 @@ class JsonToCsvConverter {
    */
   convertToCSV(data) {
     if (!data || data.length === 0) {
-      return 'mid,store_name,store_status\n';
+      return 'mid,store_id,store_name,store_status,brand,currency\n';
     }
 
     // ヘッダー行
-    const headers = ['mid', 'store_name', 'store_status'];
+    const headers = ['mid', 'store_id', 'store_name', 'store_status', 'brand', 'currency'];
     const csvRows = [headers.join(',')];
 
     // データ行
@@ -150,6 +222,9 @@ class JsonToCsvConverter {
         throw new Error('JSONファイルにresults配列が見つかりません');
       }
 
+      // MID通貨マッピングを読み込み
+      await this.loadMidCurrencyMapping();
+
       console.log(`${jsonData.results.length}件の店舗データを処理中...`);
       
       // 全店舗のMIDデータを抽出
@@ -179,14 +254,30 @@ class JsonToCsvConverter {
       console.log(`抽出したMID数: ${allRows.length}`);
       console.log(`出力ファイル: ${savedPath}`);
       
-      // store_statusごとの集計
+      // 統計情報の集計
       const statusCount = {};
+      const brandCount = {};
+      const currencyCount = {};
+      
       allRows.forEach(row => {
         statusCount[row.store_status] = (statusCount[row.store_status] || 0) + 1;
+        brandCount[row.brand] = (brandCount[row.brand] || 0) + 1;
+        currencyCount[row.currency] = (currencyCount[row.currency] || 0) + 1;
       });
+      
       console.log('\nステータス別MID数:');
       Object.entries(statusCount).forEach(([status, count]) => {
         console.log(`  ${status}: ${count}件`);
+      });
+      
+      console.log('\nブランド別MID数:');
+      Object.entries(brandCount).forEach(([brand, count]) => {
+        console.log(`  ${brand}: ${count}件`);
+      });
+      
+      console.log('\n通貨別MID数:');
+      Object.entries(currencyCount).forEach(([currency, count]) => {
+        console.log(`  ${currency || '不明'}: ${count}件`);
       });
 
       return savedPath;
