@@ -375,8 +375,8 @@ VPay店舗管理システム
 `);
 }
 
-// メイン処理の実行
-if (import.meta.url === `file://${process.argv[1]}`) {
+// メイン処理の実行  
+if (process.argv[1] && import.meta.url === new URL(process.argv[1], 'file:').href) {
   const options = parseArguments();
   
   if (options.help) {
