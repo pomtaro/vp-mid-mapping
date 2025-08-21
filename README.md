@@ -60,10 +60,7 @@ HEADLESS=true  # false にするとブラウザが表示される
 
 ```bash
 # 全店舗データ + MID通貨マッピング + 決済情報 + 拡張CSV出力（ヘッドレスモード）
-node src/main.js --all-pages --payment-info --convert-csv --parallel-count 10 --headless
-
-# デバッグ用（ブラウザ表示）
-node src/main.js --all-pages --payment-info --convert-csv --parallel-count 10 --show
+node src/main.js --all-pages --payment-info --convert-csv --parallel-count 10
 ```
 
 このコマンドは以下の処理を実行します：
