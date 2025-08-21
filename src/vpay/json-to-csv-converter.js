@@ -126,14 +126,27 @@ class JsonToCsvConverter {
     // 各ブランドのMIDsを処理する共通関数
     const processMids = (midsObj, brandPrefix) => {
       if (midsObj && typeof midsObj === 'object') {
-        Object.entries(midsObj).forEach(([key, midText]) => {
-          if (midText) {
+        Object.entries(midsObj).forEach(([key, midData]) => {
+          if (midData) {
             const brand = this.getBrand(key);
+            let midText, midStatus;
+            
+            // 新しいオブジェクト形式に対応
+            if (typeof midData === 'object' && midData.mid) {
+              midText = midData.mid;
+              midStatus = midData.status || '';
+            } else {
+              // 後方互換性のため文字列形式もサポート
+              midText = midData;
+              midStatus = '';
+            }
+            
             const midNumber = this.extractMidNumber(midText);
             const currency = this.getCurrency(midNumber);
             
             rows.push({
               mid: midText,
+              mid_status: midStatus,
               store_id: store_id || '',
               store_name: store_name || '',
               store_status: store_status || '',
@@ -160,11 +173,11 @@ class JsonToCsvConverter {
    */
   convertToCSV(data) {
     if (!data || data.length === 0) {
-      return 'mid,store_id,store_name,store_status,brand,currency\n';
+      return 'mid,mid_status,store_id,store_name,store_status,brand,currency\n';
     }
 
     // ヘッダー行
-    const headers = ['mid', 'store_id', 'store_name', 'store_status', 'brand', 'currency'];
+    const headers = ['mid', 'mid_status', 'store_id', 'store_name', 'store_status', 'brand', 'currency'];
     const csvRows = [headers.join(',')];
 
     // データ行
@@ -256,18 +269,25 @@ class JsonToCsvConverter {
       
       // 統計情報の集計
       const statusCount = {};
+      const midStatusCount = {};
       const brandCount = {};
       const currencyCount = {};
       
       allRows.forEach(row => {
         statusCount[row.store_status] = (statusCount[row.store_status] || 0) + 1;
+        midStatusCount[row.mid_status] = (midStatusCount[row.mid_status] || 0) + 1;
         brandCount[row.brand] = (brandCount[row.brand] || 0) + 1;
         currencyCount[row.currency] = (currencyCount[row.currency] || 0) + 1;
       });
       
-      console.log('\nステータス別MID数:');
+      console.log('\n店舗ステータス別MID数:');
       Object.entries(statusCount).forEach(([status, count]) => {
         console.log(`  ${status}: ${count}件`);
+      });
+      
+      console.log('\nMIDステータス別MID数:');
+      Object.entries(midStatusCount).forEach(([midStatus, count]) => {
+        console.log(`  ${midStatus || '不明'}: ${count}件`);
       });
       
       console.log('\nブランド別MID数:');

@@ -85,7 +85,12 @@ export async function extractStorePaymentInfo(scraper, store) {
         divs.forEach((div, index) => {
           if (index < cardTypes.length) {
             const cardType = cardTypes[index];
-            const values = [];
+            const midData = [];
+            
+            // MIDステータスを取得（各カードタイプのindexに基づいてセレクタを構築）
+            const statusSelector = `.store_management__payment-line-wrapper form > div:nth-child(${index + 1}) .flex-container > div:nth-child(2) > div.col-md-2 > div`;
+            const statusElement = document.querySelector(statusSelector);
+            const midStatus = statusElement?.textContent?.trim() || '';
             
             // select__single-value css-1dimb5e-singleValue クラスを持つ要素を探す
             const valueElements = div.querySelectorAll('.select__single-value.css-1dimb5e-singleValue');
@@ -93,23 +98,30 @@ export async function extractStorePaymentInfo(scraper, store) {
             valueElements.forEach((element) => {
               const text = element.textContent?.trim();
               if (text && !text.includes('Select...')) {
-                values.push(text);
+                // MID値とステータスをオブジェクトとして保存
+                midData.push({
+                  mid: text,
+                  status: midStatus
+                });
               }
             });
             
             // 値が見つからない場合は、他のセレクタパターンも試す
-            if (values.length === 0) {
+            if (midData.length === 0) {
               // より広範囲なセレクタで探す
               const alternativeElements = div.querySelectorAll('[class*="singleValue"]');
               alternativeElements.forEach((element) => {
                 const text = element.textContent?.trim();
                 if (text && !text.includes('Select...') && text.includes('mid(')) {
-                  values.push(text);
+                  midData.push({
+                    mid: text,
+                    status: midStatus
+                  });
                 }
               });
             }
             
-            result[cardType] = values;
+            result[cardType] = midData;
           }
         });
         
@@ -128,22 +140,22 @@ export async function extractStorePaymentInfo(scraper, store) {
       
       // VISA
       if (midData.visa && midData.visa.length > 0) {
-        midData.visa.forEach((value, index) => {
-          visaMIDs[`visa_mid_${index}`] = value;
+        midData.visa.forEach((midInfo, index) => {
+          visaMIDs[`visa_mid_${index}`] = midInfo;
         });
       }
       
       // Master
       if (midData.master && midData.master.length > 0) {
-        midData.master.forEach((value, index) => {
-          masterMIDs[`master_mid_${index}`] = value;
+        midData.master.forEach((midInfo, index) => {
+          masterMIDs[`master_mid_${index}`] = midInfo;
         });
       }
       
       // JCB
       if (midData.jcb && midData.jcb.length > 0) {
-        midData.jcb.forEach((value, index) => {
-          jcbMIDs[`jcb_mid_${index}`] = value;
+        midData.jcb.forEach((midInfo, index) => {
+          jcbMIDs[`jcb_mid_${index}`] = midInfo;
         });
       }
       
