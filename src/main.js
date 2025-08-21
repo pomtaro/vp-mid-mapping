@@ -1,4 +1,5 @@
 import { loginToVPay } from './vpay/login.js';
+import { createMidCurrencyMapping } from './vpay/mid-currency-mapping.js';
 import { accessStoreList } from './vpay/store-list.js';
 import { extractStoreTable } from './vpay/store-table-extractor.js';
 import { extractAllStores } from './vpay/store-table-extractor-all-pages.js';
@@ -68,8 +69,22 @@ async function main(options = {}) {
       scraper = loginResult.scraper;
       console.log('✅ ログイン完了\n');
       
-      // ステップ2: 店舗一覧ページにアクセス
-      console.log('ステップ2: 店舗一覧ページにアクセス');
+      // ステップ2: MIDと通貨の対応表を作成（オプション）
+      if (!options.skipMidMapping) {
+        console.log('ステップ2: MIDと通貨の対応表を作成');
+        const mappingResult = await createMidCurrencyMapping(scraper);
+        
+        if (!mappingResult.success) {
+          console.error('\nMIDと通貨の対応表作成に失敗しました');
+          process.exit(1);
+        } else {
+          console.log(`✅ MIDと通貨の対応表作成完了`);
+          console.log(`保存先: ${mappingResult.filePath}\n`);
+        }
+      }
+      
+      // ステップ3: 店舗一覧ページにアクセス
+      console.log('ステップ3: 店舗一覧ページにアクセス');
       const storeListSuccess = await accessStoreList(scraper);
       
       if (!storeListSuccess) {
@@ -79,8 +94,8 @@ async function main(options = {}) {
       
       console.log('✅ 店舗一覧ページアクセス完了\n');
       
-      // ステップ3: 店舗テーブル情報を抽出
-      console.log('ステップ3: 店舗テーブル情報を抽出');
+      // ステップ4: 店舗テーブル情報を抽出
+      console.log('ステップ4: 店舗テーブル情報を抽出');
       
       let extractResult;
       if (options.allPages) {
@@ -122,9 +137,9 @@ async function main(options = {}) {
       }
     }
     
-    // ステップ4: 決済情報を収集（オプション）
+    // ステップ5: 決済情報を収集（オプション）
     if (options.paymentInfo && storesFilePath) {
-      console.log('\nステップ4: 決済情報を収集');
+      console.log('\nステップ5: 決済情報を収集');
       console.log(`店舗リストファイル: ${storesFilePath}`);
       
       let paymentResult;
@@ -166,7 +181,7 @@ async function main(options = {}) {
         
         // CSV変換オプションが有効な場合
         if (options.convertCsv) {
-          console.log('\n\nステップ5: CSVファイルに変換');
+          console.log('\n\nステップ6: CSVファイルに変換');
           const converter = new JsonToCsvConverter();
           try {
             const csvPath = await converter.convert(paymentResult.filePath);
@@ -222,7 +237,8 @@ function parseArguments() {
     parallelCount: 3,
     fastMode: false,
     batchLimit: null,
-    convertCsv: false
+    convertCsv: false,
+    skipMidMapping: false
   };
   
   for (let i = 0; i < args.length; i++) {
@@ -292,6 +308,10 @@ function parseArguments() {
       case '-c':
         options.convertCsv = true;
         break;
+      case '--skip-mid-mapping':
+      case '-sm':
+        options.skipMidMapping = true;
+        break;
     }
   }
   
@@ -314,6 +334,7 @@ VPay店舗管理システム
   -p, --payment-info  店舗情報取得後、決済情報も収集
   -i, --input-file <file>     既存の店舗JSONファイルから決済情報を収集
   -r, --resume-index <rowIndex>  指定したrowIndexから処理を再開
+  -sm, --skip-mid-mapping     MIDと通貨の対応表作成をスキップ
 
 高速化オプション:
   --parallel          決済情報をタブ並列処理で収集（3タブ、再ログイン不要）
@@ -328,7 +349,7 @@ VPay店舗管理システム
   HEADLESS           デフォルトのブラウザ表示設定（true/false）
 
 例:
-  # 現在のページのみから抽出（デフォルト）
+  # 現在のページのみから抽出（デフォルト、MID通貨マッピングも作成）
   node src/main.js
 
   # すべてのページから抽出
@@ -336,6 +357,9 @@ VPay店舗管理システム
 
   # 全ページから抽出して決済情報も収集
   node src/main.js --all-pages --payment-info
+
+  # MID通貨マッピング作成をスキップして店舗情報のみ抽出
+  node src/main.js --skip-mid-mapping
 
   # 決済情報をタブ並列処理で高速収集（5タブ、再ログイン不要）
   node src/main.js --input-file output/stores-2025-07-04.json --payment-info --parallel-count 5
